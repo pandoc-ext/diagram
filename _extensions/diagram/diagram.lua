@@ -151,16 +151,24 @@ local mermaid = {
   compile = function (self, code)
     local mime_type = self.mime_type or 'image/svg+xml'
     local file_extension = extension_for_mimetype[mime_type]
+    local execpath = self.execpath or 'mmdc'
+
+    -- https://github.com/pandoc-ext/diagram/issues/73
+    -- mmdc does not support --pdfFit since 12.0.0.
+    local ok, output = pcall(pipe, execpath, {"--help"}, '')
+    local pdf_fit_supported = not ok
+      or tostring(output):find("--pdfFit", 1, true) ~= nil
+
     return with_temporary_directory("diagram", function (tmpdir)
       return with_working_directory(tmpdir, function ()
         local infile = 'diagram.mmd'
         local outfile = 'diagram.' .. file_extension
         write_file(infile, code)
-        pipe(
-          self.execpath or 'mmdc',
-          {"--pdfFit", "--input", infile, "--output", outfile},
-          ''
-        )
+        local args = {"--input", infile, "--output", outfile}
+        if pdf_fit_supported then
+          table.insert(args, 1, "--pdfFit")
+        end
+        pipe(execpath, args, '')
         return read_file(outfile), mime_type
       end)
     end)
